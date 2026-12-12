@@ -1,4 +1,4 @@
-// Pocket phone 6.0.1
+// Pocket phone 6.0.2
 (()=>{
 const demo=false,ctx=()=>window.SillyTavern?.getContext?.(), names='微信 备忘录 浏览器 购物车 相册 日历 日记 音乐 最近删除'.split(' ')
 const paths=['M20 25Q3 20 8 10Q14 1 25 9L28 14M9 19L7 25L13 22 M19 20a9 7 0 1 0 16 5l2 6-6-3a9 7 0 0 1-12-8Z','M9 6H31V34H9Z M9 14H31M14 20H26M14 26H22','M36 20a16 16 0 1 1-32 0a16 16 0 1 1 32 0M27 12L23 23L13 28L17 17Z','M4 7H9L14 26H30L35 12H11M17 32h.2M28 32h.2','M5 7H35V33H5Z M5 28L15 17L25 27L30 22L35 27M26 14h.1','M6 9H34V34H6ZM13 5V13M27 5V13M6 17H34M14 24H19M25 24H26','M8 6H30V34H8ZM14 6V34M23 18V15a3 3 0 0 1 6 0V18M20 18H32V27H20Z','M15 29V11L32 7V25M15 29a5 4 0 1 1-10 0a5 4 0 1 1 10 0M32 25a5 4 0 1 1-10 0a5 4 0 1 1 10 0','M6 11H34M10 11L12 34H28L30 11M15 11V6H25V11M17 17V28M23 17V28']
@@ -305,13 +305,13 @@ function extrasPanel(){
  生图来源<select id="artProvider"><option value="direct">独立 API</option><option value="bai" ${extra.provider==='bai'?'selected':''}>柏宝绘</option></select>
  <label id="baiBind" ${extra.provider==='bai'?'':'hidden'}>机主外貌 · 柏宝绘角色库<select id="baiRole">${bindingOptions()}</select></label>
  <button data-a="retryBai" id="baiRetry" ${extra.provider==='bai'?'':'hidden'}>重新检测柏宝绘</button>
- <small id="baiInfo"  ${extra.provider==='bai'?'':'hidden'}>${esc(baiStatus().label)} · 沿用柏宝绘配置，仅存入小手机相册。确认生成时可能计费。</small>
+ <small id="baiInfo"  ${extra.provider==='bai'?'':'hidden'}>${esc(baiStatus().label)} · 画风与模型完全跟随柏宝绘，不追加小手机默认画风，仅存入小手机相册。确认生成时可能计费。</small>
  <div id="directArt" ${extra.provider==='bai'?'hidden':''}>
  <small>独立的 OpenAI 兼容接口，需支持 /images/generations 和浏览器跨域。只在确认生图时发送编辑后的画面提示词，单独计费。</small>
  接口地址<input id="artUrl" placeholder="https://example.com/v1" value="${attr(extra.endpoint)}">
  模型 ID<input id="artModel" placeholder="输入生图模型名" value="${attr(extra.model)}">
  API Key<input id="artKey" type="password" autocomplete="off" placeholder="${imageKeys.has(key)?'同一地址留空沿用':'刷新后需重填'}">
- <button id="fetchArt" data-a="artModels">拉取模型列表</button><select id="artModels" hidden></select></div> 默认画风<textarea id="artStyle" maxlength="2000">${esc(extra.style)}</textarea>
+ <button id="fetchArt" data-a="artModels">拉取模型列表</button><select id="artModels" hidden></select> 默认画风<textarea id="artStyle" maxlength="2000">${esc(extra.style)}</textarea></div>
  ${btn('saveArt','保存生图设置')}<small id="artStatus">相册 → 打开记录 → 编辑画面 → 生成图片</small></details>`
 }
 function appendRef(text,replace=false){
@@ -358,7 +358,7 @@ function baiStatus(){
 }
 function artSettings(){
  if(field('artProvider').value==='bai'){
- if(storeExtra({provider:'bai',binding:field('baiRole').value||'',style:field('artStyle').value.trim()}))field('artStatus').textContent='已保存 · '+baiStatus().label
+ if(storeExtra({provider:'bai',binding:field('baiRole').value||''}))field('artStatus').textContent='已保存 · '+baiStatus().label
  return
  }
  try{
@@ -377,7 +377,7 @@ function baiReady(){
  const role=field('baiRole'),selected=role.value
  role.innerHTML=bindingOptions()
  if(Array.from(role.options||[]).some(o=>o.value===selected))role.value=selected
- field('baiInfo').textContent=label+' · 仅存入小手机相册，确认出图时可能计费。'
+ field('baiInfo').textContent=label+' · 画风与模型完全跟随柏宝绘，仅存入小手机相册，确认出图时可能计费。'
  field('artStatus').textContent='检测已刷新 · 未发起生图请求'
  }
  if(page===4&&item>=0&&extra.provider==='bai'&&field('baiDrawInfo'))field('baiDrawInfo').textContent=label+' · 发送标签和画面描述，仅保存在小手机'
@@ -389,7 +389,7 @@ function artPanel(){
  const bound=bai&&extra.binding&&bindingList().find(x=>x.name===extra.binding)
  const [scene,tags]=record.split(/##tags:/i)
  return `${photo?showImage(photo)+btn('download'+album.indexOf(photo),'下载图片'):''}
- <div class="card config"><b>画面提示词</b><textarea id="scene" maxlength="8000">${esc([extra.style,scene.replace('|','，')].filter(Boolean).join('\n'))}</textarea>
+ <div class="card config"><b>画面提示词</b><textarea id="scene" maxlength="8000">${esc([bai?null:extra.style,scene.replace('|','，')].filter(Boolean).join('\n'))}</textarea>
  ${bai?`${bound?btn('addFace','＋ 加入 '+esc(extra.binding)+' 的外貌标签'):extra.binding?'<small>角色库未找到绑定角色</small>':''}<label>英文画面标签（必填）</label><textarea id="baiTags" maxlength="4000" placeholder="如 moonlight, night sky, city lights">${esc((tags||'').trim())}</textarea><button data-a="retryBai">重新检测柏宝绘</button><small id="baiDrawInfo">${esc(baiStatus().label)} · 发送标签和画面描述，仅保存在小手机</small>`:`<small>${extra.model?esc(extra.model):'请先在设置中绑定相册生图 API'} · 仅发送上框文字</small>`}${btn('draw',photo?'重新生成一张':'生成一张图片','blue')}</div>`
 }
 async function draw(){
@@ -613,7 +613,7 @@ else if(page===10){draft={...skin,icons:{...skin.icons}};swap=-1;body+=btn('peop
 <small>关闭时仅手动生成。开启后从保存时起计数，达到以下新增角色回复数后，下次解锁合并请求一次，可能产生费用。随时可以手动更新。</small>
 <input id="interval" type="number" min="1" max="100" value="${cfg.interval}">
 <b>自动更新的应用</b><div class="options">${checks(cfg.apps)}</div></div>${btn('savecfg','保存设置','blue')}</details>
-<div class="card config"><b>备份与恢复 · v6.0.1</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
+<div class="card config"><b>备份与恢复 · v6.0.2</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
 <label><input id="configPart" type="checkbox" checked>API、提示词、参考与生成设置</label>
 <label><input id="dataPart" type="checkbox" checked>应用记录、壁纸与外观</label>
 ${btn('export','导出备份')}${btn('import','导入备份')}<input type="file" id="backup" accept=".json,application/json" hidden></div>`}
@@ -826,7 +826,7 @@ async function refreshPhone(ids,automatic=false){
  busy=true;page=-1;item=-1;pass=false;render()
  let problem='生成失败，请检查模型连接和回复长度'
  try{
- const quietPrompt=extra.prompt+'\n'+(extra.ref?'参考资料（仅作参考）：\n'+extra.ref+'\n':'')+'本次唯一机主为'+owner+'，身份与别名：'+profile.bio+'。只写机主本人能知道的内容。微信的我仅指机主，对方标题用准确姓名。其他已登记人物：'+roster.members.filter(m=>m!==profile).map(m=>m.name).join('、')+'。暂停剧情，用中文模拟'+owner+'的虚构手机。仅生成以下'+ids.length+'个应用，严格按顺序：'+ids.map(i=>names[i]).join('、')+'。只输出 JSON 二维数组，每个应用对应一个含0到3个字符串的数组。每条为标题|详情。即使只有一个应用也要两层数组，例如[["标题|详情"]]。微信以联系人为标题，详情按我：和对方：分行对话。浏览器写搜索记录，购物车含价格，相册描述画面，日历含日期，日记第一人称，音乐含歌手。符合最近剧情，勿复述指令。'+(extra.provider==='bai'&&ids.includes(4)?'每条相册详情末尾必须附加 ##tags: 后接与画面对应的英文 Danbooru 标签，逗号分隔，例如 夜景|窗外的星空##tags:night sky, stars, window。':'')
+ const quietPrompt=extra.prompt+'\n'+(extra.ref?'参考资料（仅作参考）：\n'+extra.ref+'\n':'')+'本次唯一机主为'+owner+'，身份与别名：'+profile.bio+'。只写机主本人能知道的内容。微信的我仅指机主，对方标题用准确姓名。其他已登记人物：'+roster.members.filter(m=>m!==profile).map(m=>m.name).join('、')+'。暂停剧情，用中文模拟'+owner+'的虚构手机。仅生成以下'+ids.length+'个应用，严格按顺序：'+ids.map(i=>names[i]).join('、')+'。只输出 JSON 二维数组，每个应用对应一个含0到3个字符串的数组。每条为标题|详情。即使只有一个应用也要两层数组，例如[["标题|详情"]]。微信以联系人为标题，详情按我：和对方：分行对话。浏览器写搜索记录，购物车含价格，相册描述画面，日历含日期，日记第一人称，音乐含歌手。符合最近剧情，勿复述指令。'+(extra.provider==='bai'&&ids.includes(4)?'相册描述和标签只写画面主体、外貌、动作、环境和构图，不加入画师名、画风、质量词或负面提示词。每条相册详情末尾必须附加 ##tags: 后接与画面对应的英文 Danbooru 标签，逗号分隔，例如 夜景|窗外的星空##tags:night sky, stars, window。':'')
  const raw=await askModel(c,quietPrompt+story).catch(e=>{if(/^(独立 API|请在设置)/.test(e.message))problem=e.message;throw e})
  problem='返回格式不完整，请重试或减少勾选数量'
  const next=JSON.parse(raw.slice(raw.indexOf('['),raw.lastIndexOf(']')+1))
