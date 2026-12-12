@@ -1,4 +1,4 @@
-// Pocket phone 6.0.2
+// Pocket phone 6.0.3
 (()=>{
 const demo=false,ctx=()=>window.SillyTavern?.getContext?.(), names='微信 备忘录 浏览器 购物车 相册 日历 日记 音乐 最近删除'.split(' ')
 const paths=['M20 25Q3 20 8 10Q14 1 25 9L28 14M9 19L7 25L13 22 M19 20a9 7 0 1 0 16 5l2 6-6-3a9 7 0 0 1-12-8Z','M9 6H31V34H9Z M9 14H31M14 20H26M14 26H22','M36 20a16 16 0 1 1-32 0a16 16 0 1 1 32 0M27 12L23 23L13 28L17 17Z','M4 7H9L14 26H30L35 12H11M17 32h.2M28 32h.2','M5 7H35V33H5Z M5 28L15 17L25 27L30 22L35 27M26 14h.1','M6 9H34V34H6ZM13 5V13M27 5V13M6 17H34M14 24H19M25 24H26','M8 6H30V34H8ZM14 6V34M23 18V15a3 3 0 0 1 6 0V18M20 18H32V27H20Z','M15 29V11L32 7V25M15 29a5 4 0 1 1-10 0a5 4 0 1 1 10 0M32 25a5 4 0 1 1-10 0a5 4 0 1 1 10 0','M6 11H34M10 11L12 34H28L30 11M15 11V6H25V11M17 17V28M23 17V28']
@@ -303,8 +303,9 @@ function extrasPanel(){
  <small id="refStatus">参考文字上限 24000 字符，内容越多消耗越高。</small></details>
  <details class="card config"><summary>相册生图 API</summary>
  生图来源<select id="artProvider"><option value="direct">独立 API</option><option value="bai" ${extra.provider==='bai'?'selected':''}>柏宝绘</option></select>
- <label id="baiBind" ${extra.provider==='bai'?'':'hidden'}>机主外貌 · 柏宝绘角色库<select id="baiRole">${bindingOptions()}</select></label>
- <button data-a="retryBai" id="baiRetry" ${extra.provider==='bai'?'':'hidden'}>重新检测柏宝绘</button>
+ <label id="baiBind">机主外貌 · 柏宝绘角色库<select id="baiRole">${bindingOptions()}</select></label>
+ <small id="roleHint">${esc(roleHint())}</small><button data-a="saveRole">仅保存角色绑定</button>
+ <button data-a="retryBai" id="baiRetry">重新检测柏宝绘</button>
  <small id="baiInfo"  ${extra.provider==='bai'?'':'hidden'}>${esc(baiStatus().label)} · 画风与模型完全跟随柏宝绘，不追加小手机默认画风，仅存入小手机相册。确认生成时可能计费。</small>
  <div id="directArt" ${extra.provider==='bai'?'hidden':''}>
  <small>独立的 OpenAI 兼容接口，需支持 /images/generations 和浏览器跨域。只在确认生图时发送编辑后的画面提示词，单独计费。</small>
@@ -365,7 +366,7 @@ function artSettings(){
  const endpoint=baseUrl(field('artUrl').value).replace(/\/images\/generations$/,'')
  const model=field('artModel').value.trim(),token=field('artKey').value.trim()||(endpoint===extra.endpoint&&imageKeys.get(key))
  if(!model||!token)return alert('请填写生图模型和独立密钥')
- if(storeExtra({provider:'direct',endpoint,model,style:field('artStyle').value.trim()})){
+ if(storeExtra({provider:'direct',binding:field('baiRole').value||'',endpoint,model,style:field('artStyle').value.trim()})){
  imageKeys.set(key,token);field('artKey').value='';field('artStatus').textContent='已保存，刷新后请重新填写密钥。'
  }
  }catch{alert('请填写 HTTPS 接口地址，包含版本路径')}
@@ -373,7 +374,8 @@ function artSettings(){
 function baiReady(){
  if(!host.isConnected)return
  const label=baiStatus().label
- if(page===10&&field('artProvider')?.value==='bai'){
+ if(page===10&&field('baiRole')){
+ if(field('roleHint'))field('roleHint').textContent=roleHint()
  const role=field('baiRole'),selected=role.value
  role.innerHTML=bindingOptions()
  if(Array.from(role.options||[]).some(o=>o.value===selected))role.value=selected
@@ -386,11 +388,12 @@ window.addEventListener('st-baibai-image:ready',baiReady)
 function artPanel(){
  const bai=extra.provider==='bai'
  const record=data[4][item],photo=album.find(p=>p.record===record)
- const bound=bai&&extra.binding&&bindingList().find(x=>x.name===extra.binding)
+ const bound=extra.binding
  const [scene,tags]=record.split(/##tags:/i)
  return `${photo?showImage(photo)+btn('download'+album.indexOf(photo),'下载图片'):''}
  <div class="card config"><b>画面提示词</b><textarea id="scene" maxlength="8000">${esc([bai?null:extra.style,scene.replace('|','，')].filter(Boolean).join('\n'))}</textarea>
- ${bai?`${bound?btn('addFace','＋ 加入 '+esc(extra.binding)+' 的外貌标签'):extra.binding?'<small>角色库未找到绑定角色</small>':''}<label>英文画面标签（必填）</label><textarea id="baiTags" maxlength="4000" placeholder="如 moonlight, night sky, city lights">${esc((tags||'').trim())}</textarea><button data-a="retryBai">重新检测柏宝绘</button><small id="baiDrawInfo">${esc(baiStatus().label)} · 发送标签和画面描述，仅保存在小手机</small>`:`<small>${extra.model?esc(extra.model):'请先在设置中绑定相册生图 API'} · 仅发送上框文字</small>`}${btn('draw',photo?'重新生成一张':'生成一张图片','blue')}</div>`
+ ${bound?btn('addFace','＋ 加入 '+esc(extra.binding)+' 的外貌标签'):''}
+ ${bai?`<label>英文画面标签（必填）</label><textarea id="baiTags" maxlength="4000" placeholder="如 moonlight, night sky, city lights">${esc((tags||'').trim())}</textarea><button data-a="retryBai">重新检测柏宝绘</button><small id="baiDrawInfo">${esc(baiStatus().label)} · 发送标签和画面描述，仅保存在小手机</small>`:`<small>${extra.model?esc(extra.model):'请先在设置中绑定相册生图 API'} · 仅发送上框文字</small>`}${btn('draw',photo?'重新生成一张':'生成一张图片','blue')}</div>`
 }
 async function draw(){
  const imagePath=timeline()
@@ -507,6 +510,10 @@ function changes(ids,next,stamp){
 function bindingList(){
  try{return (globalThis.STBaiBaiImage?.getCharacters?.().characters||[]).filter(x=>x.name&&x.tag)}catch{return []}
 }
+function roleHint(){
+ const n=bindingList().length
+ return (n?'可用角色 '+n+' 位。':'暂无可用外貌标签，请检查柏宝绘角色库。')+'两种生图来源共用绑定。在相册手动加入后，确认生图才会将提示框中的外貌标签发给所选渠道。'
+}
 function bindingOptions(){
  const names=[...new Set([extra.binding,...bindingList().map(x=>x.name)].filter(Boolean))]
  return '<option value="">不绑定</option>'+names.map(n=>'<option value="'+attr(n)+'" '+(n===extra.binding?'selected':'')+'>'+esc(n)+'</option>').join('')
@@ -613,7 +620,7 @@ else if(page===10){draft={...skin,icons:{...skin.icons}};swap=-1;body+=btn('peop
 <small>关闭时仅手动生成。开启后从保存时起计数，达到以下新增角色回复数后，下次解锁合并请求一次，可能产生费用。随时可以手动更新。</small>
 <input id="interval" type="number" min="1" max="100" value="${cfg.interval}">
 <b>自动更新的应用</b><div class="options">${checks(cfg.apps)}</div></div>${btn('savecfg','保存设置','blue')}</details>
-<div class="card config"><b>备份与恢复 · v6.0.2</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
+<div class="card config"><b>备份与恢复 · v6.0.3</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
 <label><input id="configPart" type="checkbox" checked>API、提示词、参考与生成设置</label>
 <label><input id="dataPart" type="checkbox" checked>应用记录、壁纸与外观</label>
 ${btn('export','导出备份')}${btn('import','导入备份')}<input type="file" id="backup" accept=".json,application/json" hidden></div>`}
@@ -771,8 +778,8 @@ root.addEventListener('change',e=>{
  if(t.id==='artProvider'){
  const bai=t.value==='bai'
  field('directArt').hidden=bai
- field('baiRetry').hidden=!bai;field('baiInfo').hidden=!bai;field('baiBind').hidden=!bai;field('baiRole').innerHTML=bindingOptions()
- if(bai)baiReady()
+ field('baiInfo').hidden=!bai
+ baiReady()
  field('artStatus').textContent='请保存生图设置'
  }
  if(t.id==='artModels'&&t.value)field('artModel').value=t.value
@@ -912,9 +919,18 @@ if(a==='saveArt')return artSettings()
 if(a==='history')history=true
 if(a==='gallery'||a==='back'&&history){history=false;return render()}
 if(a.startsWith('download'))return downloadPhoto(Number(a.slice(8)))
+if(a==='saveRole'){
+ if(storeExtra({binding:field('baiRole').value||''}))field('artStatus').textContent='角色绑定已保存，生图渠道未更改。'
+ return
+}
 if(a==='addFace'){
- const face=bindingList().find(x=>x.name===extra.binding),box=field('baiTags')
- if(face&&!box.value.includes(face.tag))box.value=[face.tag,box.value].filter(Boolean).join(', ')
+ const face=bindingList().find(x=>x.name===extra.binding),box=field(extra.provider==='bai'?'baiTags':'scene')
+ if(!face)return alert('柏宝绘角色库暂时找不到这个角色的外貌标签，请在设置中重新检测或选择角色。')
+ if(!box.value.includes(face.tag)){
+ const value=[face.tag,box.value].filter(Boolean).join(', ')
+ if(box.maxLength>0&&value.length>box.maxLength)return alert('加入标签后超过字数上限，请先精简画面提示词。')
+ box.value=value
+ }
  return
 }
 if(a==='draw'){if(!ready)return alert('正在读取历史图片，请稍候');return draw()}
