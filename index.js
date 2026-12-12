@@ -1,4 +1,4 @@
-// Pocket phone 4.0
+// Pocket phone 5.0
 (()=>{
 const demo=false,ctx=()=>window.SillyTavern?.getContext?.(), names='微信 备忘录 浏览器 购物车 相册 日历 日记 音乐 最近删除'.split(' ')
 const paths=['M20 25Q3 20 8 10Q14 1 25 9L28 14M9 19L7 25L13 22 M19 20a9 7 0 1 0 16 5l2 6-6-3a9 7 0 0 1-12-8Z','M9 6H31V34H9Z M9 14H31M14 20H26M14 26H22','M36 20a16 16 0 1 1-32 0a16 16 0 1 1 32 0M27 12L23 23L13 28L17 17Z','M4 7H9L14 26H30L35 12H11M17 32h.2M28 32h.2','M5 7H35V33H5Z M5 28L15 17L25 27L30 22L35 27M26 14h.1','M6 9H34V34H6ZM13 5V13M27 5V13M6 17H34M14 24H19M25 24H26','M8 6H30V34H8ZM14 6V34M23 18V15a3 3 0 0 1 6 0V18M20 18H32V27H20Z','M15 29V11L32 7V25M15 29a5 4 0 1 1-10 0a5 4 0 1 1 10 0M32 25a5 4 0 1 1-10 0a5 4 0 1 1 10 0','M6 11H34M10 11L12 34H28L30 11M15 11V6H25V11M17 17V28M23 17V28']
@@ -156,9 +156,67 @@ let active
 const secrets=new Map()
 function open(){
 active?.()
-const who=()=>{const c=ctx(),ch=c?.characters?.[c.characterId];return demo?'demo':ch&&!c.groupId?JSON.stringify([c.user?.handle||'',ch.avatar||ch.name,c.chatId||ch.chat]):null}
-const key=who(),owner=ctx()?.name2
-if(!key)return alert('请先打开一个单人角色聊天。')
+const chatKey=()=>{const c=ctx(),ch=c?.characters?.[c.characterId];return demo?'demo':ch&&!c.groupId?JSON.stringify([c.user?.handle||'',ch.avatar||ch.name,c.chatId||ch.chat]):null}
+const base=chatKey()
+if(!base)return alert('请先打开一张角色卡的单人聊天。')
+const rosterKey='pocket-owners:'+base
+let roster={selected:'',members:[{id:'',name:ctx().name2||'默认机主',bio:'',pin:'1224'}]}
+try{roster=JSON.parse(localStorage.getItem(rosterKey))||roster}catch{}
+const profile=roster.members.find(m=>m.id===roster.selected)||roster.members[0]
+const keyFor=m=>m.id?base+':owner:'+m.id:base
+const key=keyFor(profile),owner=profile.name,who=()=>chatKey()===base?key:null
+function switchOwner(next){
+ if(chatKey()!==base||!host.isConnected)return
+ try{localStorage.setItem(rosterKey,JSON.stringify(next))}catch{return alert('存储不足，未能保存机主')}
+ open()
+}
+function editOwner(add){
+ const name=field('ownerName').value.trim(),bio=field('ownerBio').value.trim(),pin=field('ownerPin').value
+ if(name.length>60||bio.length>1000)return alert("姓名限60字，身份限1000字")
+ if(!name||roster.members.some(m=>(add||m.id!==profile.id)&&m.name===name))return alert('请填写不同的机主姓名')
+ if(pin&&!/^\d{4}$/.test(pin))return alert('请输入四位数字')
+ const id=add?Date.now().toString(36)+Math.random().toString(36).slice(2):profile.id
+ const m={id,name,bio,pin:pin||(add?'1224':profile.pin)}
+ switchOwner({selected:id,members:add?[...roster.members,m]:roster.members.map(v=>v.id===id?m:v)})
+}
+function people(){
+ return `<div class="card config"><b>选择机主</b><small>同一张卡内分别保存。默认机主沿用旧记录。</small>${roster.members.map((m,i)=>btn('person'+i,avatar(m.name)+esc(m.name)+(m===profile?'　✓':''),'person')).join('')}</div>
+ <div class="card config"><b>编辑当前机主或新建</b><small>编辑会保留当前记录。新建从空白手机开始，API 需单独配置。</small>
+ <input id="ownerName" maxlength="60" placeholder="机主姓名" value="${attr(owner)}">
+ <textarea id="ownerBio" maxlength="1000" placeholder="别名、身份、关系、知道哪些秘密…">${esc(profile.bio)}</textarea>
+ <input id="ownerPin" type="password" inputmode="numeric" maxlength="4" placeholder="日记密码 · 新建默认 1224">
+ ${btn('editOwner','保存当前机主')}${btn('newOwner','新建并切换')}
+ </div><div class="card config">${btn('detect','AI 识别卡内人物')}<small>单独调用一次当前文字 API。只列候选，点选后再新建。</small><div id="candidates"></div></div>`
+}
+let candidates=[]
+async function detect(){
+ const list=field('candidates')
+ if(list.dataset.running||!window.confirm('使用当前文字 API 识别人物？会发送角色资料、最近剧情和已保存的参考文字，可能计费。'))return
+ list.dataset.running='yes';list.textContent='识别中…'
+ try{
+ const raw=await askModel(ctx(),'根据角色卡、剧情和以下资料识别最多12个有名字的人物，不含用户和卡片标题。仅返回 JSON 数组，每项为 {"name":"姓名","bio":"身份与别名"}。资料：'+extra.ref)
+ const parsed=JSON.parse(raw.slice(raw.indexOf('['),raw.lastIndexOf(']')+1))
+ if(!host.isConnected||!list.isConnected)return
+ candidates=parsed.filter(m=>typeof m?.name==='string'&&m.name.trim()).slice(0,12)
+ list.innerHTML=candidates.map((m,i)=>btn('candidate'+i,esc(m.name))).join('')||'暂无候选，请手动填写。'
+ }catch{list.textContent='识别失败，请检查文字 API、密钥或手动添加。'}
+ finally{delete list.dataset.running}
+}
+function mirror(){
+ const [name,...lines]=data[0][item].split('|')
+ const target=roster.members.find(m=>m.id!==profile.id&&m.name===name.trim())
+ if(!target)return alert('未找到同名机主，请先按联系人姓名创建机主。')
+ const parts=lines.join('|').split('\n')
+ if(!parts.every(l=>/^(我|对方)[：:]/.test(l.trim())))return alert('这段对话缺少发言人标记，无法安全互换。')
+ const value=owner+'|'+parts.map(l=>l.trim().replace(/^(我|对方)[：:]/,(_,n)=>n==='我'?'对方：':'我：')).join('\n')
+ if(!window.confirm('向「'+target.name+'」的微信追加这段镜像对话？仅本地复制一次。'))return
+ try{
+ const k='pocket1'+keyFor(target),other=JSON.parse(localStorage.getItem(k))||{wall:0,data:names.map(()=>[]),since:0}
+ if(other.data[0].includes(value))return alert('已经同步过这段对话。')
+ if(other.data[0].length>=10)return alert('对方已有 10 条会话，为保留旧记录未同步。')
+ other.data[0].unshift(value);localStorage.setItem(k,JSON.stringify(other));alert('已同步。')
+ }catch{alert('无法写入对方存档。')}
+}
 const host=document.createElement('div'),root=host.attachShadow({mode:'open'})
 document.body.append(host)
 const fontName='PocketUser'+Math.random().toString(36).slice(2)
@@ -317,36 +375,99 @@ document.addEventListener('keydown',escape,true)
 const clock=()=>new Date().toTimeString().slice(0,5)
 tick=setInterval(()=>{if(look.font===7)syncFont();if(who()!==key)return close();root.querySelectorAll('time').forEach(t=>t.textContent=clock())},1000)
 const date=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
+let skin={cols:4,order:[0,1,4,5,2,3,6,7,8],icons:{}},origin='50% 90%',motion='',sub=0
+const skinKey='surface:'+key
+media(skinKey).then(v=>{if(v&&host.isConnected){skin=v;if(page<0)render()}}).catch(()=>{})
+function urlFor(blob){const u=URL.createObjectURL(blob);urls.push(u);return u}
+function tile(i){
+ if(skin.icons[i])return '<i><img alt="" src="'+urlFor(skin.icons[i])+'"></i>'
+ if(i===5)return '<i class="calIcon"><small>'+new Date().toLocaleDateString('zh-CN',{weekday:'short'})+'</small>'+new Date().getDate()+'</i>'
+ if(i===4)return '<i class="petals">'+Array.from({length:8},(_,n)=>'<u style="--n:'+n+'"></u>').join('')+'</i>'
+ return icon(i)
+}
+function avatar(n){return '<span class="face" style="background:hsl('+((n.charCodeAt(0)||0)%360)+' 34% 53%)">'+esc(Array.from(n)[0]||'?')+'</span>'}
+function customize(){
+ return `<details class="card config"><summary>壁纸、图标与布局</summary>
+ <small>仅当前机主 · 选择图片后点保存桌面。点击两个应用互换位置。</small>
+ <input id="asset" type="file" accept="image/*" hidden>
+ ${btn('pickwall','选择壁纸')}${btn('pickavatar','机主头像')}
+ <select id="columns">${[3,4].map(n=>'<option '+(skin.cols===n?'selected':'')+' value="'+n+'">'+n+' 列</option>').join('')}</select>
+ <label><input type="checkbox" id="haptic" ${skin.haptic?"checked":""}>轻触振动（设备支持时）</label><div id="sortApps" class="options"></div>
+ <select id="whichIcon">${names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('')}</select>
+ ${btn('pickicon','更换所选图标')}${btn('clearIcon','恢复图标')}${btn('clearWall','恢复壁纸')}${btn('storeSkin','保存桌面')}
+ <small id="skinNote">图片仅保存在此浏览器，不随 JSON 备份。</small></details>`
+}
+let draft,swap=-1,startX=0
+function sortApps(){
+ field('sortApps').innerHTML=draft.order.map((i,j)=>btn('swap'+j,(j===swap?'✓ ':'')+names[i])).join('')
+}
+async function setAsset(file,kind){
+ if(!file)return
+ try{
+ if(file.size>20e6)throw Error()
+ const bmp=await createImageBitmap(file),cv=document.createElement('canvas'),ratio=Math.min(1,(kind==='wall'?1920:320)/Math.max(bmp.width,bmp.height))
+ cv.width=Math.max(1,Math.round(bmp.width*ratio));cv.height=Math.max(1,Math.round(bmp.height*ratio))
+ cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);bmp.close()
+ const blob=await new Promise(resolve=>cv.toBlob(resolve,'image/webp',.91))
+ if(!blob)throw Error()
+ if(kind==='icon')draft.icons[field('whichIcon').value]=blob
+ else draft[kind]=blob
+ field('skinNote').textContent='已选择图片，点击保存桌面。'
+ }catch{alert('图片读取失败，请选择 20 MB 以内的本地图片。')}
+}
+function desktop(){
+ const dots=btn('slide',sub?'○　●':'●　○','dots')
+ if(sub)return '<div class="overview"><h2>'+esc(owner)+' · 速览</h2>'+[0,1,5,7].map(i=>btn(i,tile(i)+'<span class="text"><b>'+names[i]+'</b><small>'+esc(data[i][0]?.split('|')[0]||'暂无记录')+'</small></span>','glass row')).join('')+'</div>'+dots
+ const facePic=skin.avatar?'<img class="face" src="'+urlFor(skin.avatar)+'">':avatar(owner)
+ return `<div class="widgets">${btn('people',facePic+'<b>'+esc(owner)+'</b><small>切换机主 ›</small>','widget')}${btn('5','<small>'+date+'</small><b>'+new Date().getDate()+'</b><small>'+esc(data[5][0]?.split('|')[0]||'暂无日程')+'</small>','widget day')}</div>
+ <div class="grid" style="grid-template-columns:repeat(${skin.cols},1fr)">${skin.order.map(i=>btn(i,tile(i)+names[i])).join('')}</div>`+dots
+}
+function calendar(){
+ const d=new Date(),y=d.getFullYear(),m=d.getMonth()
+ return '<div class="card"><b>'+y+' 年 '+(m+1)+' 月</b><div class="month">'+[...'日一二三四五六'].map(x=>'<small>'+x+'</small>').join('')+'<span></span>'.repeat(new Date(y,m,1).getDay())+Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>'<span class="'+(i+1===d.getDate()?'today':'')+'">'+(i+1)+'</span>').join('')+'</div></div>'
+}
+function rows(){
+ const list=data[page].map((s,i)=>{
+ const [title,...detail]=s.split('|'),t=esc(title),brief=esc(detail.join('|').slice(0,65))
+ const photo=album.find(p=>p.record===s)
+ if(page===4)return btn('i'+i,(photo?showImage(photo):pic(i))+'<small>'+t+'</small>','thumb')
+ const mark=[avatar(title),'','⌕','◻','','','✎','♫','⌫'][page]
+ return btn('i'+i,(mark?'<span class="lead">'+mark+'</span>':'')+'<span class="text"><b>'+t+'</b><small>'+brief+'</small></span><span>›</span>','card row')
+ }).join('')
+ return (page===5?calendar():page===2?'<div class="search">⌕　最近搜索</div>':page===7?'<div class="disc"></div>':page===1?'<h2>备忘录</h2>':'')+(list?'<div class="items">'+list+'</div>':'<center>还没有记录</center>')
+}
+
 const pic=i=>`<div class="photo" style="filter:hue-rotate(${i*38}deg)">${sky}</div>`
 function render(){
 releaseImages()
 if(page!==4)history=false
 let body='',foot='',light=page>=0
 if(page===-2){
-body=`<center>${date}<strong><time>${clock()}</time></strong><small>✦　${esc(owner)} 的手机　✦</small></center><div style="height:5%"></div>`+btn('home',icon(0)+(data.some(a=>a.length)?'✦　有新的回忆等你查看':'✦　解锁后，生成今天的手机记录'),'glass')
+body=`<center>${date}<strong><time>${clock()}</time></strong><small>✦　${esc(owner)} 的手机　✦</small></center><div style="height:5%"></div>`+btn('home',icon(0)+(data[0].length?'微信 · '+esc(data[0][0].split('|')[0])+'<br>轻点解锁查看会话':data.some(a=>a.length)?'✦　有新的回忆等你查看':'✦　解锁后，生成今天的手机记录'),'glass')
 foot=btn('home','⌃　上滑或点击解锁')
 }else if(page===-1){
-body=`<div class="glass"><small>${demo?'互动样机':'角色手机'}　 /　${date}</small><h2>${esc(owner)}</h2><small>${data.flat().length} 条记录　·　${demo?'虚构示例': '当前聊天'}</small></div><div class="grid">${names.map((n,i)=>btn(i,icon(i)+n)).join('')}</div>`
-foot=btn('lock','锁屏')+btn('wall','换壁纸')+btn('settings','设置')+btn('ask',demo?'换一批':'✦ 生成')
+body=desktop()
+foot=[['lock','◉','锁屏'],['wall','◒','壁纸'],['settings','⚙','设置'],['ask','✦','生成']].map(([a,g,n])=>btn(a,'<i>'+g+'</i>'+n,'dock')).join('')
 }else{
-body=`<nav>${btn('back','‹ 返回')}${names[page]||(page===10?'设置':'更新小手机')}${btn('home','桌面')}</nav>`
-if(page===10)body+=lookPanel(look)+extrasPanel()+`<div class="card config"><b>API 配置</b><small>仅对当前聊天生效</small>
+body=`<nav>${btn('back','‹ 返回')}${names[page]||(page===10?'设置':page===11?'机主管理':'更新小手机')}${btn('home','桌面')}</nav>`
+if(page===11)body+=people()
+else if(page===10){draft={...skin,icons:{...skin.icons}};swap=-1;body+=btn('people','机主 · '+esc(owner)+'　›','card')+customize()+lookPanel(look)+extrasPanel()+`<details class="card config"><summary>文字 API 与生成</summary><small>仅对当前机主生效</small>
 <select id="mode"><option value="main">酒馆主 API</option><option value="custom" ${cfg.custom?'selected':''}>独立 API · OpenAI 兼容</option></select>
 <div id="details" ${cfg.custom?'':'hidden'}>接口地址<input id="url" type="url" placeholder="https://example.com/v1" value="${attr(cfg.url)}">模型名称<input id="model" placeholder="输入模型 ID" value="${attr(cfg.model)}">API Key<input id="token" type="password" autocomplete="off" placeholder="${secrets.has(key)?'留空沿用原密钥':'仅本次脚本运行期间保留'}">
 <button id="fetchModels" data-a="models" style="background:#e2efff;width:100%;margin:9px 0">拉取模型列表</button><small id="status"></small><select id="models" hidden></select>
 <small>仅填写可信地址。会发送角色名、角色描述和最近 12 条非系统消息，另附手动保存的提示词和参考文字。接口需允许浏览器跨域。刷新酒馆后需重填密钥，不会回退到主 API。</small></div></div>
-<div class="card config"><b>生成方式</b><label><input id="auto" type="checkbox" ${cfg.auto?'checked':''}>解锁时自动更新</label>
+<div><b>生成方式</b><label><input id="auto" type="checkbox" ${cfg.auto?'checked':''}>解锁时自动更新</label>
 <small>关闭时仅手动生成。开启后从保存时起计数，达到以下新增角色回复数后，下次解锁合并请求一次，可能产生费用。随时可以手动更新。</small>
 <input id="interval" type="number" min="1" max="100" value="${cfg.interval}">
-<b>自动更新的应用</b><div class="options">${checks(cfg.apps)}</div></div>${btn('savecfg','保存设置','blue')}
-<div class="card config"><b>备份与恢复 · v4.0</b><small>范围仅限当前聊天。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
+<b>自动更新的应用</b><div class="options">${checks(cfg.apps)}</div></div>${btn('savecfg','保存设置','blue')}</details>
+<div class="card config"><b>备份与恢复 · v5.0</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
 <label><input id="configPart" type="checkbox" checked>API、提示词、参考与生成设置</label>
 <label><input id="dataPart" type="checkbox" checked>应用记录、壁纸与外观</label>
-${btn('export','导出备份')}${btn('import','导入备份')}<input type="file" id="backup" accept=".json,application/json" hidden></div>`
+${btn('export','导出备份')}${btn('import','导入备份')}<input type="file" id="backup" accept=".json,application/json" hidden></div>`}
 else if(page===9)body+=`<div class="card config"><b>${cfg.custom?'独立 API · '+esc(cfg.model):'酒馆主 API'}</b><p>一次请求更新所选应用，可能产生费用。只替换小手机里的对应记录，不修改酒馆正文。失败时保留原记录。</p>${btn('all','全选')}${btn('none','清空')}<div class="options">${checks(manual)}</div></div>${btn('go','更新所选应用','blue')}`
-else if(page===6&&!pass)body+='<center>'+icon(6)+'<h2>私密日记</h2><p>提示　平安夜的月日</p><input type="password" inputmode="numeric" maxlength="4" placeholder="四位数字">'+btn('pin','解锁','blue')+'<small>剧情谜题 · 不提供加密保护</small></center>'
+else if(page===6&&!pass)body+='<center>'+icon(6)+'<h2>私密日记</h2><p>四位机主密码 · 默认 1224</p><input type="password" inputmode="numeric" maxlength="4" placeholder="四位数字">'+btn('pin','解锁','blue')+'<small>剧情谜题 · 不提供加密保护</small></center>'
 else if(page===4&&history)body+=btn('gallery','‹ 返回相册')+(album.map((p,i)=>'<div class="card">'+showImage(p)+esc(p.record.split('|')[0])+' · '+new Date(p.time).toLocaleDateString()+btn('download'+i,'下载图片')+'</div>').join('')||'<center>暂无图片</center>')
-else if(item<0)body+=data[page].map((s,i)=>{let [t,...r]=s.split('|');return btn('i'+i,(page===4?(album.some(p=>p.record===s)?showImage(album.find(p=>p.record===s)):pic(i)):'')+esc(t)+'<small>'+esc(r.join('|').slice(0,60))+'</small>','card')}).join('')||'<center>还没有记录</center>'
+else if(item<0)body+=rows()
 if(page===4&&item<0&&!history)body=body.replace('</nav>','</nav>'+btn('history','历史图片 · '+album.length))
 if(!history&&item<0&&page<9&&(page!==6||pass))body+=btn('ask','更新此应用','blue')
 else if(item>=0){
@@ -354,9 +475,43 @@ const [t,...r]=data[page][item].split('|'),v=r.join('|')
 body+='<h2>'+esc(t)+'</h2>'+(page===4&&!album.some(p=>p.record===data[4][item])?pic(item):'')+(page===0?v.split(/\n/).map(l=>'<div class="card '+(/^我[：:]/.test(l)?'me':'other')+'">'+esc(l.replace(/^(我|对方)[：:]/,''))+'</div>').join(''):'<div class="card">'+esc(v)+'</div>')
 }
 if(page===4&&item>=0)body+=artPanel()
+if(page===0&&item>=0&&roster.members.length>1)body+=btn('mirror','同步给同名机主')
 foot=btn('home','回到主屏幕')
 }
-root.innerHTML=`<style>${css}</style><style id="lookStyle">${lookStyle(look,fontName)}</style><main class="${light?'light':page===-2?'lock':''}">${light?'':sky.replace('class="sky"','class="sky" style="filter:hue-rotate('+wall+'deg)"')}<header><time>${clock()}</time><span>▂▄▆ <b>86</b> ${btn('close','×')}</span></header>${warn||msg||busy?'<aside>'+esc(warn||msg||'正在生成，请稍候…')+'</aside>':''}<section>${body}</section><footer>${foot}</footer></main>`
+root.innerHTML=`<style>${css}:host{background:radial-gradient(ellipse,#15253270,#060812ab)}
+main{box-shadow:0 0 0 1px #181a20,0 0 0 2px #fafbff,0 0 0 4px #898e98,0 0 0 5px #34363b,0 30px 70px #05081799;outline:1px solid #ddd9}
+main:before{content:"";position:absolute;inset:0;border-radius:43px;background:linear-gradient(125deg,#fff1,transparent 35%);pointer-events:none;z-index:6}
+.home section{touch-action:pan-y}.home .dots{display:block;background:#0002;backdrop-filter:blur(12px);padding:6px 14px;font-size:11px;margin:16px auto}.overview .row{display:flex;align-items:center;gap:12px}.overview .row i{flex:none;margin:0}.overview .row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.overview h2{font-size:21px}.frame{position:relative}.frame:before,.frame:after{content:"";position:absolute;width:4px;background:linear-gradient(#eee,#797c86 10%,#565962 90%,#eee);border-radius:3px;top:30%;height:10%;right:-8px}.frame:before{left:-8px;height:7%;top:22%;box-shadow:0 68px #717580}
+.wallpaper{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;filter:brightness(.78)}
+.widgets{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:1vh 4px 3vh}
+.widget{display:flex;flex-direction:column;align-items:flex-start;padding:15px;gap:5px;min-width:0;background:linear-gradient(135deg,#ffffff52,#ffffff15);backdrop-filter:blur(20px);border-radius:24px;box-shadow:inset 0 1px 1px #fff8,0 8px 15px #0011381c}
+.widget b,.widget small{max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:14px}
+.widget small{font-size:12px}.widget.day{background:#fcfcffed;color:#233046}.day b{font-size:36px;line-height:1.2}.day small:first-child{color:#ea4554}
+.face,.lead{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:14px;font-size:19px;color:white;object-fit:cover;flex:none}.lead{background:#8797b4}
+.grid i,.dock i{overflow:hidden;position:relative;box-shadow:inset 0 1px 2px #fff9,0 4px 9px #0002;background:#fff}
+.grid i img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}.grid button{min-width:0;text-shadow:0 1px 3px #0008}
+.grid .calIcon{color:#111;text-shadow:none;font:500 26px/1 system-ui;align-content:center}.calIcon small{color:#ef4444;font-size:11px}
+.petals u{position:absolute;width:26%;height:42%;border-radius:60%;background:hsl(calc(var(--n)*45deg) 85% 53%/.78);transform:rotate(calc(var(--n)*45deg)) translateY(-52%)}
+.home footer{padding:9px 4px;background:#fff4;box-shadow:inset 0 1px 2px #fff7}.home footer button{padding:0;font-size:11px;text-shadow:0 1px 2px #0006}
+.dock i{height:clamp(35px,6vh,48px);width:clamp(35px,6vh,48px);border-radius:13px;font:25px system-ui;margin-bottom:3px;background:linear-gradient(140deg,#96a5ba,#475571)}
+.dock:nth-child(2) i{background:linear-gradient(145deg,#66dcda,#2578ce)}.dock:nth-child(4) i{background:linear-gradient(145deg,#b98bdc,#684bbe)}
+.row,.person{display:flex;align-items:center;gap:11px;width:100%;padding:12px;text-align:left}.text{min-width:0;flex:1;overflow:hidden}.text b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.app0 .row{border-radius:0;margin:0;border-bottom:1px solid #8882}.app0 .items{border-radius:18px;overflow:hidden}.app1 .row{border-left:5px solid #ffc24c}.app3 .lead{background:#ef744b}.app6 .card:not(.config){background-image:repeating-linear-gradient(transparent 0 1.65em,#8882 1.65em 1.7em)}.app7 .lead{background:#ec4674}
+.app4 .items{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.thumb{padding:0;overflow:hidden}.thumb img,.thumb .photo{aspect-ratio:1;object-fit:cover;height:auto}
+.month{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font:14px/2 system-ui}.today{background:#fa505a;color:white;border-radius:40px}
+.disc{margin:12px auto;width:150px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#fff 3%,#de526a 4% 26%,transparent 27%),repeating-radial-gradient(#121523 1px,#353844 3px);box-shadow:0 8px 24px #0004}
+.search{background:#8c95a328;border-radius:14px;padding:12px}
+header button.working{width:42%;font-size:11px}
+.light footer{touch-action:none}.light footer button{font-size:12px;opacity:.8}
+@media(prefers-reduced-motion:no-preference){
+button{transition:transform .15s}button:active{transform:scale(.91)}
+.enter section{animation:zoomIn .33s cubic-bezier(.23,.8,.26,1);transform-origin:var(--origin)}
+.rise section{animation:rise .34s ease-out}
+@keyframes zoomIn{from{opacity:.15;transform:scale(.25);filter:blur(6px)}}
+@keyframes rise{from{opacity:.25;transform:translateY(35px) scale(.96)}}
+}
+</style><style id="lookStyle">${lookStyle(look,fontName)}</style><div class="frame"><main style="--origin:${origin}" class="app${page} ${motion} ${light?'light':page===-2?'lock':'home'}">${light?'':skin.wall?'<img class="wallpaper" src="'+urlFor(skin.wall)+'">':sky.replace('class="sky"','class="sky" style="filter:hue-rotate('+wall+'deg)"')}<header><time>${clock()}</time><span>▂▄▆ <b>86</b> ${btn('close',busy?'生成中 ×':'×',busy?'working':'')}</span></header>${warn||msg||busy?'<aside>'+esc(warn||msg||'正在生成，请稍候…')+'</aside>':''}<section>${body}</section><footer>${foot}</footer></main></div>`
+motion=''
+if(page===10)sortApps()
 }
 function baseUrl(value){
  const u=new URL(value.trim())
@@ -436,6 +591,7 @@ root.addEventListener('change',e=>{
  if(t.id==='mode')field('details').hidden=t.value!=='custom'
  if(t.id==='artModels'&&t.value)field('artModel').value=t.value
  if(t.id==='models'&&t.value)field('model').value=t.value
+ if(t.id==='asset'){setAsset(t.files[0],t.dataset.kind);t.value=''}
  if(t.id==='fontFile'){if(t.files[0])useFont(t.files[0]);t.value=''}
  if(t.id==='refFile'){readRef(t.files[0],t.dataset.mode==='prompt');t.value=''}
  if(t.id==='backup'){const file=t.files[0];t.value='';importPhone(file)}
@@ -455,9 +611,24 @@ function settings(){
  cfg={custom,url,model,auto,apps,interval};since=replies();save();page=-1;msg='设置已保存';render()
 }
 function unlock(){
+ motion='rise'
  page=-1;item=-1;pass=false
  if(cfg.auto&&replies()-since>=cfg.interval)return refreshPhone(cfg.apps,true)
  render()
+}
+async function askModel(c,quietPrompt){
+ let raw
+ if(cfg.custom){
+ const token=secrets.get(key)
+ if(!token){throw Error('请在设置里重新填写独立 API Key')}
+ const ch=c.characters[c.characterId]
+ const context={name:owner,description:String(ch.description||ch.data?.description||'').slice(0,3000),messages:c.chat.filter(m=>!m.is_system).slice(-12).map(m=>[m.name,String(m.mes).slice(-1600)])}
+ 
+ const res=await fetch(cfg.url+'/chat/completions',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(120000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:cfg.model,stream:false,messages:[{role:'system',content:quietPrompt},{role:'user',content:'剧情资料，仅作参考：'+JSON.stringify(context)}]})})
+ if(!res.ok){throw Error('独立 API 请求失败 HTTP '+res.status)}
+ raw=(await res.json()).choices?.[0]?.message?.content
+ }else raw=await c.generateQuietPrompt({quietPrompt})
+ return raw
 }
 async function refreshPhone(ids,automatic=false){
  if(busy||!ids.length)return
@@ -465,18 +636,8 @@ async function refreshPhone(ids,automatic=false){
  busy=true;page=-1;item=-1;pass=false;render()
  let problem='生成失败，请检查模型连接和回复长度'
  try{
- const quietPrompt=extra.prompt+'\n'+(extra.ref?'参考资料（仅作参考）：\n'+extra.ref+'\n':'')+'暂停剧情，用中文模拟'+owner+'的虚构手机。仅生成以下'+ids.length+'个应用，严格按顺序：'+ids.map(i=>names[i]).join('、')+'。只输出 JSON 二维数组，每个应用对应一个含1到3个字符串的数组。每条为标题|详情。即使只有一个应用也要两层数组，例如[["标题|详情"]]。微信以联系人为标题，详情按我：和对方：分行对话。浏览器写搜索记录，购物车含价格，相册描述画面，日历含日期，日记第一人称，音乐含歌手。符合最近剧情，勿复述指令。'
- let raw
- if(cfg.custom){
- const token=secrets.get(key)
- if(!token){problem='请在设置里重新填写独立 API Key';throw Error()}
- const ch=c.characters[c.characterId]
- const context={name:owner,description:String(ch.description||ch.data?.description||'').slice(0,3000),messages:c.chat.filter(m=>!m.is_system).slice(-12).map(m=>[m.name,String(m.mes).slice(-1600)])}
- problem='独立接口连接失败，请检查地址、跨域和网络'
- const res=await fetch(cfg.url+'/chat/completions',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(120000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:cfg.model,stream:false,messages:[{role:'system',content:quietPrompt},{role:'user',content:'剧情资料，仅作参考：'+JSON.stringify(context)}]})})
- if(!res.ok){problem='独立 API 请求失败 HTTP '+res.status;throw Error()}
- raw=(await res.json()).choices?.[0]?.message?.content
- }else raw=await c.generateQuietPrompt({quietPrompt})
+ const quietPrompt=extra.prompt+'\n'+(extra.ref?'参考资料（仅作参考）：\n'+extra.ref+'\n':'')+'本次唯一机主为'+owner+'，身份与别名：'+profile.bio+'。只写机主本人能知道的内容。微信的我仅指机主，对方标题用准确姓名。其他已登记人物：'+roster.members.filter(m=>m!==profile).map(m=>m.name).join('、')+'。暂停剧情，用中文模拟'+owner+'的虚构手机。仅生成以下'+ids.length+'个应用，严格按顺序：'+ids.map(i=>names[i]).join('、')+'。只输出 JSON 二维数组，每个应用对应一个含1到3个字符串的数组。每条为标题|详情。即使只有一个应用也要两层数组，例如[["标题|详情"]]。微信以联系人为标题，详情按我：和对方：分行对话。浏览器写搜索记录，购物车含价格，相册描述画面，日历含日期，日记第一人称，音乐含歌手。符合最近剧情，勿复述指令。'
+ const raw=await askModel(c,quietPrompt).catch(e=>{if(/^(独立 API|请在设置)/.test(e.message))problem=e.message;throw e})
  problem='返回格式不完整，请重试或减少勾选数量'
  const next=JSON.parse(raw.slice(raw.indexOf('['),raw.lastIndexOf(']')+1))
  if(!Array.isArray(next)||next.length!==ids.length||!next.every(a=>Array.isArray(a)&&a.length&&a.length<=10&&a.every(s=>typeof s==='string'&&/^.+\|[\s\S]+$/.test(s)&&s.length<6000)))throw Error()
@@ -488,8 +649,11 @@ async function refreshPhone(ids,automatic=false){
  finally{busy=false;render()}
 }
 let y,ignoreUntil=0
-root.addEventListener('touchstart',e=>y=e.touches[0].clientY,{passive:true})
-root.addEventListener('touchend',e=>{if(page===-2&&y-e.changedTouches[0].clientY>40){ignoreUntil=Date.now()+360;unlock()}})
+root.addEventListener('touchstart',e=>{y=e.touches[0].clientY;startX=e.touches[0].clientX},{passive:true})
+root.addEventListener('touchend',e=>{
+ const dx=startX-e.changedTouches[0].clientX
+ if(page===-1&&!busy&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(y-e.changedTouches[0].clientY)){ignoreUntil=Date.now()+350;sub=dx>0?1:0;motion='rise';render();return}
+ if(page>=0&&!busy&&e.target.closest('footer')&&y-e.changedTouches[0].clientY>35){ignoreUntil=Date.now()+360;page=-1;pass=false;item=-1;motion='rise';render();return}if(page===-2&&y-e.changedTouches[0].clientY>40){ignoreUntil=Date.now()+360;unlock()}})
 root.addEventListener('click',e=>{
 if(Date.now()<ignoreUntil)return
 const a=e.target.closest('button')?.dataset.a || (page===-2?'home':'')
@@ -498,6 +662,26 @@ if(who()!==key)return close()
 msg=''
 if(a==='close'){if(!busy||window.confirm('生成中关闭会丢弃本次结果，仍可能计费。确定关闭？'))close();return}
 if(busy)return
+if(skin.haptic)navigator.vibrate?.(9)
+if(a==='slide'){sub=1-sub;motion='rise';return render()}
+if(a==='people'){page=11;item=-1;pass=false;return render()}
+if(a.startsWith('person'))return switchOwner({...roster,selected:roster.members[+a.slice(6)].id})
+if(a==='editOwner'||a==='newOwner')return editOwner(a==='newOwner')
+if(a==='detect')return detect()
+if(a.startsWith('candidate')){const m=candidates[+a.slice(9)];field('ownerName').value=m.name;field('ownerBio').value=m.bio||'';field('ownerName').focus();return}
+if(a==='mirror')return mirror()
+if(a.startsWith('pick')){const input=field('asset');input.dataset.kind=a.slice(4);return input.click()}
+if(a==='clearIcon'||a==='clearWall'){if(a==='clearIcon')delete draft.icons[field('whichIcon').value];else delete draft.wall;field('skinNote').textContent='点保存桌面生效。';return}
+if(a.startsWith('swap')){
+ const n=+a.slice(4)
+ if(swap<0)swap=n
+ else{[draft.order[swap],draft.order[n]]=[draft.order[n],draft.order[swap]];swap=-1}
+ return sortApps()
+}
+if(a==='storeSkin'){
+ draft.haptic=field("haptic").checked;draft.cols=Number(field('columns').value)
+ return media(skinKey,draft).then(()=>{skin=draft;page=-1;render()}).catch(()=>alert('保存失败，请检查存储空间'))
+}
 if(a==='fontImport')return field('fontFile').click()
 if(a==='resetPrompt'){field('promptText').value=defaultPrompt;return}
 if(a==='clearRef'){field('refText').value='';return}
@@ -531,13 +715,17 @@ if(a==='savecfg')return settings()
 if(a==='all'||a==='none'){manual=a==='all'?all:[];return render()}
 if(a==='go'){const ids=selected();if(!ids.length)return alert('请至少选择一个应用');return refreshPhone(ids)}
 if(a==='home'&&page===-2)return unlock()
-if(a==='lock'){page=-2;pass=false}
-if(a==='home'){page=-1;item=-1;pass=false}
+if(a==='lock'){sub=0;page=-2;pass=false}
+if(a==='home'){motion='rise';page=-1;item=-1;pass=false}
+if(a==='wall'&&skin.wall){page=10;render();root.querySelector('details').open=true;return}
 if(a==='wall'){wall=(wall+60)%360;save()}
 if(a==='ask'){manual=page<0?all:[page];page=9}
 if(a==='back'){if(item>=0)item=-1;else{page=-1;pass=false}}
-if(a==='pin'){pass=root.querySelector('input').value==='1224';if(!pass)msg='再想想，圣诞节的前一天。'}
-if(/^\d+$/.test(a)){page=Number(a);item=-1}
+if(a==='pin'){pass=root.querySelector('input').value===profile.pin;if(!pass)msg='密码不正确。'}
+if(/^\d+$/.test(a)){
+ const box=e.target.closest('button').getBoundingClientRect?.(),parent=root.querySelector('main')?.getBoundingClientRect?.()
+ if(box&&parent)origin=(box.left-parent.left+box.width/2)+'px '+(box.top-parent.top+box.height/2-48)+'px'
+ motion='enter';page=Number(a);item=-1}
 if(a.startsWith('i'))item=Number(a.slice(1))
 render()
 })
