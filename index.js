@@ -1,4 +1,4 @@
-// Pocket phone 3.1
+// Pocket phone 3.2
 (()=>{
 const demo=false,ctx=()=>window.SillyTavern?.getContext?.(), names='微信 备忘录 浏览器 购物车 相册 日历 日记 音乐 最近删除'.split(' ')
 const paths=['M20 25Q3 20 8 10Q14 1 25 9L28 14M9 19L7 25L13 22 M19 20a9 7 0 1 0 16 5l2 6-6-3a9 7 0 0 1-12-8Z','M9 6H31V34H9Z M9 14H31M14 20H26M14 26H22','M36 20a16 16 0 1 1-32 0a16 16 0 1 1 32 0M27 12L23 23L13 28L17 17Z','M4 7H9L14 26H30L35 12H11M17 32h.2M28 32h.2','M5 7H35V33H5Z M5 28L15 17L25 27L30 22L35 27M26 14h.1','M6 9H34V34H6ZM13 5V13M27 5V13M6 17H34M14 24H19M25 24H26','M8 6H30V34H8ZM14 6V34M23 18V15a3 3 0 0 1 6 0V18M20 18H32V27H20Z','M15 29V11L32 7V25M15 29a5 4 0 1 1-10 0a5 4 0 1 1 10 0M32 25a5 4 0 1 1-10 0a5 4 0 1 1 10 0','M6 11H34M10 11L12 34H28L30 11M15 11V6H25V11M17 17V28M23 17V28']
@@ -42,6 +42,68 @@ footer{margin:0 13px 24px;border-radius:28px}footer button{font-weight:500}
 @media(max-height:600px),(max-width:330px){main{width:min(94vw,320px);border-radius:38px}header{padding:0 15px}.grid{gap:2px}section{padding:5px 10px}center{padding-top:0}.glass{padding:9px}.lock section{touch-action:auto}}
 
 `
+const fonts=[
+ ['系统默认',''],['系统衬线','serif'],['马善政 · 毛笔手写','Ma Shan Zheng'],
+ ['龙藏 · 硬笔手写','Long Cang'],['站酷快乐体 · 活泼','ZCOOL KuaiLe'],
+ ['思源宋体 · 阅读','Noto Serif SC'],['思源黑体 · 简洁','Noto Sans SC']
+]
+const palettes=[
+ ['冰川蓝','#f2f5fa','#fff','#233353','#385a94','#bfeacf','#edf2fa','#456493'],
+ ['樱花粉','#fff3f6','#fff','#552f40','#a33e68','#ffd6e6','#fbe8ef','#87405d'],
+ ['奶油纸','#f6f0e5','#fffdf6','#433523','#805531','#ffe4b6','#f3ebda','#735438'],
+ ['午夜蓝','#10182a','#202c42','#f1f5ff','#395e9e','#344f74','#2c3951','#b8d5ff']
+]
+const system='-apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif'
+function normalize(x){
+ const number=(v,min,max,fallback)=>Number.isInteger(v)&&v>=min&&v<=max?v:fallback
+ return {font:number(x?.font,0,fonts.length-1,0),size:number(x?.size,13,22,15),theme:number(x?.theme,0,palettes.length-1,0),spacing:number(x?.spacing,0,2,1)}
+}
+function lookStyle(x){
+ const [,bg,paper,ink,accent,bubble,field,muted]=palettes[x.theme]
+ const family=fonts[x.font][1]
+ if(x.font>1&&!document.getElementById('pocket-font-'+x.font)){
+  const link=document.createElement('link')
+  link.id='pocket-font-'+x.font;link.rel='stylesheet';link.referrerPolicy='no-referrer'
+  link.href='https://fonts.googleapis.com/css2?family='+family.replaceAll(' ','+')+'&display=swap'
+  document.head.append(link)
+ }
+ return `
+ main{font-family:${x.font>1?'"'+family+'",':x.font===1?'serif,':''}${system};font-size:${x.size}px}
+ main.light{background:${bg};color:${ink};color-scheme:${x.theme===3?'dark':'light'}}
+ main.light .card,main.light footer{background:${paper}}
+ main.light .me{background:${bubble}}
+ main.light nav button,main.light .card small,main .config button{color:${muted}}
+ main.light .blue{background:${accent};color:white}
+ main .card{line-height:${[1.45,1.7,2][x.spacing]}}
+ main .config{font-size:clamp(14px,.95em,19px)}
+ main small,main footer button,main .grid button{font-size:clamp(12px,.86em,16px)}
+ main footer button{padding:10px 3px;white-space:nowrap}
+ main nav{font-size:min(1em,17px)}
+ main nav button{padding:10px 4px}
+ main .config select,main .config input:not([type=checkbox]),main.light input:not([type=checkbox]),main #fetchModels{background:${field}!important;color:${ink};font-family:inherit;font-size:clamp(16px,1em,19px)}
+ main .options{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+ main .config summary{cursor:pointer;font-weight:600;padding:5px 0}
+ main .config .preview{background:${bubble};border-radius:16px;padding:12px;font-size:${x.size}px;margin:12px 0}
+ main .config #applyLook{background:${accent};color:white;padding:10px}
+ main .config #lookNote{color:${muted}}
+ main .config select{min-width:0}
+ main .config input[type=checkbox]{flex:none}
+ main header,main strong{font-family:${system}}
+ `
+}
+function lookPanel(x){
+ const select=(id,label,options,value)=>`<label for="${id}">${label}</label><select id="${id}">${options.map((name,i)=>`<option value="${i}" ${i===value?'selected':''}>${name}</option>`).join('')}</select>`
+ return `<details class="card config"><summary>外观与字体</summary>
+ <small>仅当前聊天生效。前两款使用本机字体，其他字体通过 Google Fonts 加载，网络不可用时使用系统字体。</small>
+ ${select('fontChoice','字体',fonts.map(f=>f[0]),x.font)}
+ ${select('themeChoice','界面配色',palettes.map(p=>p[0]),x.theme)}
+ ${select('sizeChoice','正文字号',Array.from({length:10},(_,i)=>(13+i)+' px'),x.size-13)}
+ ${select('lineChoice','正文行距',['紧凑','标准','宽松'],x.spacing)}
+ <div class="preview">今天的雪好漂亮。\n回家的路上，记得拍给我看。</div>
+ <button id="applyLook" data-a="applyLook">保存外观</button>${btn('defaultLook','预览默认值')}
+ <small id="lookNote" role="status">选择后实时预览，点保存外观生效。</small></details>`
+}
+
 let active
 const secrets=new Map()
 function open(){
@@ -59,6 +121,15 @@ const checks=ids=>names.map((n,i)=>`<label><input type="checkbox" name="app" val
 const selected=()=>Array.from(root.querySelectorAll('[name=app]:checked'),x=>Number(x.value))
 const field=id=>root.querySelector('#'+id)
 try{const saved=JSON.parse(localStorage.getItem('pocket1'+key));if(saved){data=saved.data;wall=saved.wall;cfg={...cfg,...saved.cfg};since=saved.since||0}}catch{warn='无法读取本地存档'}
+const styleKey='pocket-look-1'+key
+let look=normalize(null)
+try{look=normalize(JSON.parse(localStorage.getItem(styleKey)))}catch{}
+function chosenLook(){return normalize({font:+field('fontChoice').value,size:13+Number(field('sizeChoice').value),theme:+field('themeChoice').value,spacing:+field('lineChoice').value})}
+function previewLook(){
+ const choice=chosenLook()
+ field('lookStyle').textContent=lookStyle(choice)
+ field('lookNote').textContent='正在预览，点保存外观生效。'
+}
 function save(){try{localStorage.setItem('pocket1'+key,JSON.stringify({wall,data,cfg,since}))}catch{warn='存储不可用，本次修改仅临时保留'}}
 function close(){clearInterval(tick);host.remove();document.removeEventListener('keydown',escape,true);active=null}
 active=close
@@ -78,7 +149,7 @@ body=`<div class="glass"><small>${demo?'互动样机':'角色手机'}　 /　${d
 foot=btn('lock','锁屏')+btn('wall','换壁纸')+btn('settings','设置')+btn('ask',demo?'换一批':'✦ 生成')
 }else{
 body=`<nav>${btn('back','‹ 返回')}${names[page]||(page===10?'设置':'更新小手机')}${btn('home','桌面')}</nav>`
-if(page===10)body+=`<div class="card config"><b>API 配置</b><small>仅对当前聊天生效</small>
+if(page===10)body+=lookPanel(look)+`<div class="card config"><b>API 配置</b><small>仅对当前聊天生效</small>
 <select id="mode"><option value="main">酒馆主 API</option><option value="custom" ${cfg.custom?'selected':''}>独立 API · OpenAI 兼容</option></select>
 <div id="details" ${cfg.custom?'':'hidden'}>接口地址<input id="url" type="url" placeholder="https://example.com/v1" value="${attr(cfg.url)}">模型名称<input id="model" placeholder="输入模型 ID" value="${attr(cfg.model)}">API Key<input id="token" type="password" autocomplete="off" placeholder="${secrets.has(key)?'留空沿用原密钥':'仅本次脚本运行期间保留'}">
 <button id="fetchModels" data-a="models" style="background:#e2efff;width:100%;margin:9px 0">拉取模型列表</button><small id="status"></small><select id="models" hidden></select>
@@ -87,9 +158,9 @@ if(page===10)body+=`<div class="card config"><b>API 配置</b><small>仅对当�
 <small>关闭时仅手动生成。开启后从保存时起计数，达到以下新增角色回复数后，下次解锁合并请求一次，可能产生费用。随时可以手动更新。</small>
 <input id="interval" type="number" min="1" max="100" value="${cfg.interval}">
 <b>自动更新的应用</b><div class="options">${checks(cfg.apps)}</div></div>${btn('savecfg','保存设置','blue')}
-<div class="card config"><b>备份与恢复 · v3.1</b><small>范围仅限当前聊天。先保存设置再导出。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
+<div class="card config"><b>备份与恢复 · v3.2</b><small>范围仅限当前聊天。先保存设置再导出。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
 <label><input id="configPart" type="checkbox" checked>API 与生成设置</label>
-<label><input id="dataPart" type="checkbox" checked>应用记录与壁纸</label>
+<label><input id="dataPart" type="checkbox" checked>应用记录、壁纸与外观</label>
 ${btn('export','导出备份')}${btn('import','导入备份')}<input type="file" id="backup" accept=".json,application/json" hidden></div>`
 else if(page===9)body+=`<div class="card config"><b>${cfg.custom?'独立 API · '+esc(cfg.model):'酒馆主 API'}</b><p>一次请求更新所选应用，可能产生费用。只替换小手机里的对应记录，不修改酒馆正文。失败时保留原记录。</p>${btn('all','全选')}${btn('none','清空')}<div class="options">${checks(manual)}</div></div>${btn('go','更新所选应用','blue')}`
 else if(page===6&&!pass)body+='<center>'+icon(6)+'<h2>私密日记</h2><p>提示　平安夜的月日</p><input type="password" inputmode="numeric" maxlength="4" placeholder="四位数字">'+btn('pin','解锁','blue')+'<small>剧情谜题 · 不提供加密保护</small></center>'
@@ -101,7 +172,7 @@ body+='<h2>'+esc(t)+'</h2>'+(page===4?pic(item):'')+(page===0?v.split(/\n/).map(
 }
 foot=btn('home','回到主屏幕')
 }
-root.innerHTML=`<style>${css}</style><main class="${light?'light':page===-2?'lock':''}">${light?'':sky.replace('class="sky"','class="sky" style="filter:hue-rotate('+wall+'deg)"')}<header><time>${clock()}</time><span>▂▄▆ <b>86</b> ${btn('close','×')}</span></header>${warn||msg||busy?'<aside>'+esc(warn||msg||'正在生成，请稍候…')+'</aside>':''}<section>${body}</section><footer>${foot}</footer></main>`
+root.innerHTML=`<style>${css}</style><style id="lookStyle">${lookStyle(look)}</style><main class="${light?'light':page===-2?'lock':''}">${light?'':sky.replace('class="sky"','class="sky" style="filter:hue-rotate('+wall+'deg)"')}<header><time>${clock()}</time><span>▂▄▆ <b>86</b> ${btn('close','×')}</span></header>${warn||msg||busy?'<aside>'+esc(warn||msg||'正在生成，请稍候…')+'</aside>':''}<section>${body}</section><footer>${foot}</footer></main>`
 }
 function baseUrl(value){
  const u=new URL(value.trim())
@@ -129,7 +200,7 @@ async function models(){
 function exportPhone(){
  const out={format:'Pocket/1'}
  if(field('configPart').checked)out.config=cfg
- if(field('dataPart').checked){out.records=data;out.wall=wall}
+ if(field('dataPart').checked){out.records=data;out.wall=wall;out.look=look}
  if(!out.records&&!out.config)return alert('请选择备份范围')
  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}))
  link.href=url;link.download='Pocket-'+new Date().toISOString().slice(0,10)+'.json'
@@ -154,15 +225,20 @@ async function importPhone(file){
  }
  if(!settings&&!records)return alert('文件没有所勾选的内容')
  if(!host.isConnected||key!==who()||page!==10||busy)return
- if(!window.confirm('将覆盖「'+owner+'」当前聊天的小手机'+[settings?'设置':'',records?'九个应用记录和壁纸':''].filter(Boolean).join('、')+'。'+(settings?'\n'+(settings.custom?'独立接口 '+settings.url+'，需重新填写密钥。':'酒馆主 API')+(settings.auto?'\n自动更新已选中，下次满足条件时会调用 API。':''):'')+'\n酒馆正文不变。确认导入？'))return
+ if(!window.confirm('将覆盖「'+owner+'」当前聊天的小手机'+[settings?'设置':'',records?'九个应用记录及随附外观':''].filter(Boolean).join('、')+'。'+(settings?'\n'+(settings.custom?'独立接口 '+settings.url+'，需重新填写密钥。':'酒馆主 API')+(settings.auto?'\n自动更新已选中，下次满足条件时会调用 API。':''):'')+'\n酒馆正文不变。确认导入？'))return
  const state={cfg:settings||cfg,data:records||data,wall:theme??wall,since:replies()}
  localStorage.setItem('pocket1'+key,JSON.stringify(state))
+ if(records&&obj.look){
+  const imported=normalize(obj.look)
+  try{localStorage.setItem(styleKey,JSON.stringify(imported));look=imported}catch{alert('记录已恢复，但未能保存外观。')}
+ }
  if(settings)secrets.delete(key)
  cfg=state.cfg;data=state.data;wall=state.wall;since=state.since;warn='';msg='导入成功';render()
  }catch{alert('导入失败，请检查备份文件格式和本地存储空间。')}
 }
 root.addEventListener('change',e=>{
  const t=e.target
+ if(['fontChoice','themeChoice','sizeChoice','lineChoice'].includes(t.id))return previewLook()
  if(t.id==='mode')field('details').hidden=t.value!=='custom'
  if(t.id==='models'&&t.value)field('model').value=t.value
  if(t.id==='backup'){const file=t.files[0];t.value='';importPhone(file)}
@@ -225,6 +301,14 @@ if(who()!==key)return close()
 msg=''
 if(a==='close'){if(!busy||window.confirm('生成中关闭会丢弃本次结果，仍可能计费。确定关闭？'))close();return}
 if(busy)return
+if(a==='applyLook'){
+ const choice=chosenLook()
+ try{localStorage.setItem(styleKey,JSON.stringify(choice));look=choice;field('lookNote').textContent='外观已保存。'}catch{field('lookNote').textContent='本地存储不可用，未能保存。'}
+ return
+}
+if(a==='defaultLook'){
+ field('fontChoice').value='0';field('themeChoice').value='0';field('sizeChoice').value='2';field('lineChoice').value='1';return previewLook()
+}
 if(a==='models')return models()
 if(a==='export')return exportPhone()
 if(a==='import')return field('backup').click()
