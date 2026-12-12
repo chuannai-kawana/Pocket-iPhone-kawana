@@ -1,4 +1,4 @@
-// Pocket phone 5.0.2
+// Pocket phone 5.1.0
 (()=>{
 const demo=false,ctx=()=>window.SillyTavern?.getContext?.(), names='微信 备忘录 浏览器 购物车 相册 日历 日记 音乐 最近删除'.split(' ')
 const paths=['M20 25Q3 20 8 10Q14 1 25 9L28 14M9 19L7 25L13 22 M19 20a9 7 0 1 0 16 5l2 6-6-3a9 7 0 0 1-12-8Z','M9 6H31V34H9Z M9 14H31M14 20H26M14 26H22','M36 20a16 16 0 1 1-32 0a16 16 0 1 1 32 0M27 12L23 23L13 28L17 17Z','M4 7H9L14 26H30L35 12H11M17 32h.2M28 32h.2','M5 7H35V33H5Z M5 28L15 17L25 27L30 22L35 27M26 14h.1','M6 9H34V34H6ZM13 5V13M27 5V13M6 17H34M14 24H19M25 24H26','M8 6H30V34H8ZM14 6V34M23 18V15a3 3 0 0 1 6 0V18M20 18H32V27H20Z','M15 29V11L32 7V25M15 29a5 4 0 1 1-10 0a5 4 0 1 1 10 0M32 25a5 4 0 1 1-10 0a5 4 0 1 1 10 0','M6 11H34M10 11L12 34H28L30 11M15 11V6H25V11M17 17V28M23 17V28']
@@ -259,7 +259,7 @@ function previewLook(){
  field('lookNote').textContent='正在预览，点保存外观生效。'
 }
 const extraKey='pocket-extra-1'+key,albumKey='album:'+key,fontKey='font:'+key
-let extra={prompt:defaultPrompt,ref:'',endpoint:'',model:'',style:artDefault},sources,album=[],urls=[],face,history=false
+let extra={prompt:defaultPrompt,ref:'',endpoint:'',model:'',provider:'direct',style:artDefault},sources,album=[],urls=[],face,history=false
 try{const x=JSON.parse(localStorage.getItem(extraKey));for(const k of Object.keys(extra))if(typeof x?.[k]==='string')extra[k]=x[k]}catch{}
 function storeExtra(patch){
  const next={...extra,...patch}
@@ -300,11 +300,14 @@ function extrasPanel(){
  ${btn('clearRef','清空参考框')}${btn('savePrompt','保存提示词与参考')}
  <small id="refStatus">参考文字上限 24000 字符，内容越多消耗越高。</small></details>
  <details class="card config"><summary>相册生图 API</summary>
+ 生图来源<select id="artProvider"><option value="direct">独立 API</option><option value="bai" ${extra.provider==='bai'?'selected':''}>柏宝绘</option></select>
+ <small id="baiInfo" ${extra.provider==='bai'?'':'hidden'}>${esc(baiStatus().label)} · 沿用柏宝绘配置，仅存入小手机相册。确认生成时可能计费。</small>
+ <div id="directArt" ${extra.provider==='bai'?'hidden':''}>
  <small>独立的 OpenAI 兼容接口，需支持 /images/generations 和浏览器跨域。只在确认生图时发送编辑后的画面提示词，单独计费。</small>
  接口地址<input id="artUrl" placeholder="https://example.com/v1" value="${attr(extra.endpoint)}">
  模型 ID<input id="artModel" placeholder="输入生图模型名" value="${attr(extra.model)}">
  API Key<input id="artKey" type="password" autocomplete="off" placeholder="${imageKeys.has(key)?'同一地址留空沿用':'刷新后需重填'}">
- <button id="fetchArt" data-a="artModels">拉取模型列表</button><select id="artModels" hidden></select> 默认画风<textarea id="artStyle" maxlength="2000">${esc(extra.style)}</textarea>
+ <button id="fetchArt" data-a="artModels">拉取模型列表</button><select id="artModels" hidden></select></div> 默认画风<textarea id="artStyle" maxlength="2000">${esc(extra.style)}</textarea>
  ${btn('saveArt','保存生图设置')}<small id="artStatus">相册 → 打开记录 → 编辑画面 → 生成图片</small></details>`
 }
 function appendRef(text,replace=false){
@@ -332,31 +335,67 @@ async function addBook(){
  try{const b=await ctx().loadWorldInfo(sources.books[n]);if(host.isConnected&&page===10)appendRef(bookText(b))}
  catch{alert('无法读取世界书，请尝试导入 JSON')}
 }
+function baiStatus(){
+ const api=globalThis.STBaiBaiImage
+ if(!api)return {label:'未检测到柏宝绘，请启用或更新插件并刷新酒馆'}
+ if(api.apiVersion!==1||typeof api.generate!=='function'||!api.getBackendStatus)return {label:'柏宝绘接口不兼容，需要公开接口 v1'}
+ try{
+ const s=api.getBackendStatus()
+ if(!s.configured)return {label:s.reason||'请先在柏宝绘配置生图渠道'}
+ return {api,label:['柏宝绘',s.backend,s.model].filter(Boolean).join(' · ')}
+ }catch{return {label:'柏宝绘尚未就绪，请稍后重试'}}
+}
 function artSettings(){
+ if(field('artProvider').value==='bai'){
+ if(storeExtra({provider:'bai',style:field('artStyle').value.trim()}))field('artStatus').textContent='已保存 · '+baiStatus().label
+ return
+ }
  try{
  const endpoint=baseUrl(field('artUrl').value).replace(/\/images\/generations$/,'')
  const model=field('artModel').value.trim(),token=field('artKey').value.trim()||(endpoint===extra.endpoint&&imageKeys.get(key))
  if(!model||!token)return alert('请填写生图模型和独立密钥')
- if(storeExtra({endpoint,model,style:field('artStyle').value.trim()})){
+ if(storeExtra({provider:'direct',endpoint,model,style:field('artStyle').value.trim()})){
  imageKeys.set(key,token);field('artKey').value='';field('artStatus').textContent='已保存，刷新后请重新填写密钥。'
  }
  }catch{alert('请填写 HTTPS 接口地址，包含版本路径')}
 }
+function baiReady(){
+ const info=host.isConnected&&root.querySelector('#baiInfo')
+ if(info)info.textContent=baiStatus().label+' · 只存入小手机相册'
+}
+if(!globalThis.STBaiBaiImage)window.addEventListener('st-baibai-image:ready',baiReady,{once:true})
 function artPanel(){
+ const bai=extra.provider==='bai'
  const record=data[4][item],photo=album.find(p=>p.record===record)
+ const [scene,tags]=record.split(/##tags:/i)
  return `${photo?showImage(photo)+btn('download'+album.indexOf(photo),'下载图片'):''}
- <div class="card config"><b>画面提示词</b><textarea id="scene" maxlength="8000">${esc([extra.style,record.replace('|','，')].filter(Boolean).join('\n'))}</textarea>
- <small>${extra.model?esc(extra.model):'请先在设置中绑定相册生图 API'} · 仅发送上框文字</small>${btn('draw',photo?'重新生成一张':'生成一张图片','blue')}</div>`
+ <div class="card config"><b>画面提示词</b><textarea id="scene" maxlength="8000">${esc([extra.style,scene.replace('|','，')].filter(Boolean).join('\n'))}</textarea>
+ ${bai?`<label>英文画面标签（必填）</label><textarea id="baiTags" maxlength="4000" placeholder="如 moonlight, night sky, city lights">${esc((tags||'').trim())}</textarea><small>${esc(baiStatus().label)} · 发送标签和画面描述，仅保存在小手机</small>`:`<small>${extra.model?esc(extra.model):'请先在设置中绑定相册生图 API'} · 仅发送上框文字</small>`}${btn('draw',photo?'重新生成一张':'生成一张图片','blue')}</div>`
 }
 async function draw(){
  const token=imageKeys.get(key),prompt=field('scene').value.trim(),record=data[4][item]
+ const bai=extra.provider==='bai'?baiStatus():null
+ const tags=bai?field('baiTags').value.trim():''
+ if(bai){
+ if(!bai.api)return alert(bai.label)
+ if(!/[a-z]/i.test(tags))return alert('请填写英文画面标签，例如 night sky, stars')
+ if(!window.confirm('通过 '+bai.label+' 发送标签与画面描述生成一张图，可能产生费用。继续吗？'))return
+ }else{
  if(!token||!extra.endpoint)return alert('请先到设置 → 相册生图 API 填写接口与密钥')
  if(!prompt||!window.confirm('将把画面提示词发送到 '+extra.endpoint+'，用 '+extra.model+' 生成 1 张图，可能产生费用。继续吗？'))return
+ }
  busy=true;msg='正在生成图片…';render()
  try{
+ let p
+ if(bai){
+ const result=await bai.api.generate({prompt:tags,nl:prompt,save:false})
+ if(!/^data:image\/(png|jpeg|webp);base64,/i.test(result?.dataUrl))throw Error()
+ p={b64_json:result.dataUrl}
+ }else{
  const res=await fetch(extra.endpoint+'/images/generations',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000),body:JSON.stringify({model:extra.model,prompt,n:1})})
  if(!res.ok){msg='生图失败 HTTP '+res.status;return}
- const p=(await res.json()).data?.[0]
+ p=(await res.json()).data?.[0]
+ }
  let blob
  if(p?.b64_json){
  const bin=atob(p.b64_json.replace(/^data:image\/[^,]+,/,''));blob=new Blob([Uint8Array.from(bin,c=>c.charCodeAt(0))],{type:bin.startsWith('RIFF')?'image/webp':bin.charCodeAt(0)===255?'image/jpeg':'image/png'})
@@ -371,7 +410,7 @@ async function draw(){
  const photo={record,blob,time:Date.now()}
  album=[photo,...album]
  try{await media(albumKey,album);msg='图片已保存到本机相册历史'}catch{msg='保存空间不足，请立即下载图片'}
- }catch{msg='未取得图片，请检查跨域、接口与输出格式。服务商可能已计费，请先核对。'}
+ }catch(e){msg=bai?'柏宝绘未返回可用图片，请检查渠道和额度。重试前请核对计费。':'未取得图片，请检查跨域、接口与输出格式。服务商可能已计费，请先核对。'}
  finally{busy=false;render()}
 }
 function downloadPhoto(i){
@@ -383,7 +422,7 @@ useFont()
 let ready=false
 media(albumKey).then(a=>{album=a||[]}).catch(()=>{}).finally(()=>{ready=true;if(host.isConnected&&page===4&&item<0)render()})
 function save(){try{localStorage.setItem('pocket1'+key,JSON.stringify({wall,data,cfg,since}))}catch{warn='存储不可用，本次修改仅临时保留'}}
-function close(){for(const [target,type] of viewportEvents)target?.removeEventListener?.(type,fitViewport);releaseImages();if(face)document.fonts.delete(face);clearInterval(tick);host.remove();document.removeEventListener('keydown',escape,true);active=null}
+function close(){window.removeEventListener?.('st-baibai-image:ready',baiReady);for(const [target,type] of viewportEvents)target?.removeEventListener?.(type,fitViewport);releaseImages();if(face)document.fonts.delete(face);clearInterval(tick);host.remove();document.removeEventListener('keydown',escape,true);active=null}
 active=close
 function escape(e){if(e.key==='Escape'){e.stopPropagation();close()}}
 document.addEventListener('keydown',escape,true)
@@ -475,7 +514,7 @@ else if(page===10){draft={...skin,icons:{...skin.icons}};swap=-1;body+=btn('peop
 <small>关闭时仅手动生成。开启后从保存时起计数，达到以下新增角色回复数后，下次解锁合并请求一次，可能产生费用。随时可以手动更新。</small>
 <input id="interval" type="number" min="1" max="100" value="${cfg.interval}">
 <b>自动更新的应用</b><div class="options">${checks(cfg.apps)}</div></div>${btn('savecfg','保存设置','blue')}</details>
-<div class="card config"><b>备份与恢复 · v5.0.2</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
+<div class="card config"><b>备份与恢复 · v5.1.0</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
 <label><input id="configPart" type="checkbox" checked>API、提示词、参考与生成设置</label>
 <label><input id="dataPart" type="checkbox" checked>应用记录、壁纸与外观</label>
 ${btn('export','导出备份')}${btn('import','导入备份')}<input type="file" id="backup" accept=".json,application/json" hidden></div>`}
@@ -486,7 +525,7 @@ else if(item<0)body+=rows()
 if(page===4&&item<0&&!history)body=body.replace('</nav>','</nav>'+btn('history','历史图片 · '+album.length))
 if(!history&&item<0&&page<9&&(page!==6||pass))body+=btn('ask','更新此应用','blue')
 else if(item>=0){
-const [t,...r]=data[page][item].split('|'),v=r.join('|')
+const [t,...r]=data[page][item].split('|'),v=page===4?r.join('|').split(/##tags:/i)[0]:r.join('|')
 body+='<h2>'+esc(t)+'</h2>'+(page===4&&!album.some(p=>p.record===data[4][item])?pic(item):'')+(page===0?v.split(/\n/).map(l=>'<div class="card '+(/^我[：:]/.test(l)?'me':'other')+'">'+esc(l.replace(/^(我|对方)[：:]/,''))+'</div>').join(''):'<div class="card">'+esc(v)+'</div>')
 }
 if(page===4&&item>=0)body+=artPanel()
@@ -582,7 +621,7 @@ async function importPhone(file){
  const {custom,url,model,apps,interval,auto}=obj.config
  if(typeof custom!=='boolean'||typeof auto!=='boolean'||typeof url!=='string'||typeof model!=='string'||!Array.isArray(apps)||apps.some(i=>!all.includes(i))||!Number.isInteger(interval)||interval<1||interval>100||custom&&(!model.trim()||!url))throw Error()
  if(obj.extra){
-  extras={}
+  extras={provider:obj.extra.provider==='bai'?'bai':'direct'}
   for(const [k,limit] of Object.entries({prompt:6000,ref:24000,style:2000,endpoint:2048,model:512})){
    const value=obj.extra[k]
    if(typeof value!=='string'||value.length>limit)throw Error()
@@ -613,6 +652,12 @@ root.addEventListener('change',e=>{
  const t=e.target
  if(['fontChoice','themeChoice','sizeChoice','lineChoice'].includes(t.id))return previewLook()
  if(t.id==='mode')field('details').hidden=t.value!=='custom'
+ if(t.id==='artProvider'){
+ const bai=t.value==='bai'
+ field('directArt').hidden=bai
+ field('baiInfo').hidden=!bai
+ field('artStatus').textContent=bai?baiStatus().label:'请保存生图设置'
+ }
  if(t.id==='artModels'&&t.value)field('artModel').value=t.value
  if(t.id==='models'&&t.value)field('model').value=t.value
  if(t.id==='asset'){setAsset(t.files[0],t.dataset.kind);t.value=''}
@@ -660,7 +705,7 @@ async function refreshPhone(ids,automatic=false){
  busy=true;page=-1;item=-1;pass=false;render()
  let problem='生成失败，请检查模型连接和回复长度'
  try{
- const quietPrompt=extra.prompt+'\n'+(extra.ref?'参考资料（仅作参考）：\n'+extra.ref+'\n':'')+'本次唯一机主为'+owner+'，身份与别名：'+profile.bio+'。只写机主本人能知道的内容。微信的我仅指机主，对方标题用准确姓名。其他已登记人物：'+roster.members.filter(m=>m!==profile).map(m=>m.name).join('、')+'。暂停剧情，用中文模拟'+owner+'的虚构手机。仅生成以下'+ids.length+'个应用，严格按顺序：'+ids.map(i=>names[i]).join('、')+'。只输出 JSON 二维数组，每个应用对应一个含1到3个字符串的数组。每条为标题|详情。即使只有一个应用也要两层数组，例如[["标题|详情"]]。微信以联系人为标题，详情按我：和对方：分行对话。浏览器写搜索记录，购物车含价格，相册描述画面，日历含日期，日记第一人称，音乐含歌手。符合最近剧情，勿复述指令。'
+ const quietPrompt=extra.prompt+'\n'+(extra.ref?'参考资料（仅作参考）：\n'+extra.ref+'\n':'')+'本次唯一机主为'+owner+'，身份与别名：'+profile.bio+'。只写机主本人能知道的内容。微信的我仅指机主，对方标题用准确姓名。其他已登记人物：'+roster.members.filter(m=>m!==profile).map(m=>m.name).join('、')+'。暂停剧情，用中文模拟'+owner+'的虚构手机。仅生成以下'+ids.length+'个应用，严格按顺序：'+ids.map(i=>names[i]).join('、')+'。只输出 JSON 二维数组，每个应用对应一个含1到3个字符串的数组。每条为标题|详情。即使只有一个应用也要两层数组，例如[["标题|详情"]]。微信以联系人为标题，详情按我：和对方：分行对话。浏览器写搜索记录，购物车含价格，相册描述画面，日历含日期，日记第一人称，音乐含歌手。符合最近剧情，勿复述指令。'+(extra.provider==='bai'&&ids.includes(4)?'每条相册详情末尾必须附加 ##tags: 后接与画面对应的英文 Danbooru 标签，逗号分隔，例如 夜景|窗外的星空##tags:night sky, stars, window。':'')
  const raw=await askModel(c,quietPrompt).catch(e=>{if(/^(独立 API|请在设置)/.test(e.message))problem=e.message;throw e})
  problem='返回格式不完整，请重试或减少勾选数量'
  const next=JSON.parse(raw.slice(raw.indexOf('['),raw.lastIndexOf(']')+1))
