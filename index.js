@@ -1,4 +1,4 @@
-// Pocket phone 5.0.1
+// Pocket phone 5.0.2
 (()=>{
 const demo=false,ctx=()=>window.SillyTavern?.getContext?.(), names='微信 备忘录 浏览器 购物车 相册 日历 日记 音乐 最近删除'.split(' ')
 const paths=['M20 25Q3 20 8 10Q14 1 25 9L28 14M9 19L7 25L13 22 M19 20a9 7 0 1 0 16 5l2 6-6-3a9 7 0 0 1-12-8Z','M9 6H31V34H9Z M9 14H31M14 20H26M14 26H22','M36 20a16 16 0 1 1-32 0a16 16 0 1 1 32 0M27 12L23 23L13 28L17 17Z','M4 7H9L14 26H30L35 12H11M17 32h.2M28 32h.2','M5 7H35V33H5Z M5 28L15 17L25 27L30 22L35 27M26 14h.1','M6 9H34V34H6ZM13 5V13M27 5V13M6 17H34M14 24H19M25 24H26','M8 6H30V34H8ZM14 6V34M23 18V15a3 3 0 0 1 6 0V18M20 18H32V27H20Z','M15 29V11L32 7V25M15 29a5 4 0 1 1-10 0a5 4 0 1 1 10 0M32 25a5 4 0 1 1-10 0a5 4 0 1 1 10 0','M6 11H34M10 11L12 34H28L30 11M15 11V6H25V11M17 17V28M23 17V28']
@@ -470,12 +470,12 @@ else if(page===10){draft={...skin,icons:{...skin.icons}};swap=-1;body+=btn('peop
 <select id="mode"><option value="main">酒馆主 API</option><option value="custom" ${cfg.custom?'selected':''}>独立 API · OpenAI 兼容</option></select>
 <div id="details" ${cfg.custom?'':'hidden'}>接口地址<input id="url" type="url" placeholder="https://example.com/v1" value="${attr(cfg.url)}">模型名称<input id="model" placeholder="输入模型 ID" value="${attr(cfg.model)}">API Key<input id="token" type="password" autocomplete="off" placeholder="${secrets.has(key)?'留空沿用原密钥':'仅本次脚本运行期间保留'}">
 <button id="fetchModels" data-a="models" style="background:#e2efff;width:100%;margin:9px 0">拉取模型列表</button><small id="status"></small><select id="models" hidden></select>
-<small>仅填写可信地址。会发送角色名、角色描述和最近 12 条非系统消息，另附手动保存的提示词和参考文字。接口需允许浏览器跨域。刷新酒馆后需重填密钥，不会回退到主 API。</small></div></div>
+<small>仅填写可信地址。会发送角色名、角色描述和最近 12 条非系统消息，另附手动保存的提示词和参考文字。接口需允许浏览器跨域。刷新酒馆后需重填密钥，不会回退到主 API。</small></div>
 <div><b>生成方式</b><label><input id="auto" type="checkbox" ${cfg.auto?'checked':''}>解锁时自动更新</label>
 <small>关闭时仅手动生成。开启后从保存时起计数，达到以下新增角色回复数后，下次解锁合并请求一次，可能产生费用。随时可以手动更新。</small>
 <input id="interval" type="number" min="1" max="100" value="${cfg.interval}">
 <b>自动更新的应用</b><div class="options">${checks(cfg.apps)}</div></div>${btn('savecfg','保存设置','blue')}</details>
-<div class="card config"><b>备份与恢复 · v5.0.1</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
+<div class="card config"><b>备份与恢复 · v5.0.2</b><small>仅当前机主。不含机主名单、头像、桌面布局和自定义图片。先保存设置再导出。备份不含字体文件与生成图片。备份为明文，含所选记录及日记，不含 API Key，请妥善保管。</small>
 <label><input id="configPart" type="checkbox" checked>API、提示词、参考与生成设置</label>
 <label><input id="dataPart" type="checkbox" checked>应用记录、壁纸与外观</label>
 ${btn('export','导出备份')}${btn('import','导入备份')}<input type="file" id="backup" accept=".json,application/json" hidden></div>`}
