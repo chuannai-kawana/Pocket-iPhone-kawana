@@ -1,0 +1,12 @@
+{
+  "display_name": "口袋星球 · 角色小手机",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "",
+  "author": "chuannai-kawana",
+  "version": "3.1.0",
+  "homePage": "https://github.com/chuannai-kawana/Pocket-iPhone-kawana",
+  "auto_update": false
+}
